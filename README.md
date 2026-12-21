@@ -5,7 +5,7 @@
 **Local-first parameterized code snippet, CLI recipe, SQL query, and AI prompt vault with Obsidian Markdown export and CLI.**  
 *Built by [ByteSerix](https://byteserix-hub.vercel.app).*
 
-**Live App:** https://snipstack.vercel.app
+**Live App:** https://snipstack-chi.vercel.app
 
 ## Features
 
