@@ -9,9 +9,9 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 export const OPEN_PALETTE_EVENT = "snipstack:open-palette";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Vault" },
-  { href: "/transfer", label: "Import / Export" },
-  { href: "/docs", label: "CLI & Docs" },
+  { href: "/", label: "Vault", short: "Vault" },
+  { href: "/transfer", label: "Import / Export", short: "Transfer" },
+  { href: "/docs", label: "CLI & Docs", short: "Docs" },
 ];
 
 export function Topbar() {
@@ -57,7 +57,8 @@ export function Topbar() {
                       : "text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {item.label}
+                  <span className="hidden sm:inline">{item.label}</span>
+                  <span className="sm:hidden">{item.short}</span>
                 </Link>
               );
             })}

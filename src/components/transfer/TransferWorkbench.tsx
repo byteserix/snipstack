@@ -37,6 +37,7 @@ export function TransferWorkbench() {
 
   const [mdText, setMdText] = useState(SAMPLE_MD);
   const [mdStatus, setMdStatus] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const mdPreview = useMemo(() => parseMarkdownSnippet(mdText), [mdText]);
 
@@ -136,7 +137,9 @@ export function TransferWorkbench() {
             type="button"
             onClick={() => {
               resetToStarter();
-              setJsonStatus("Vault reset to the 12 starter snippets.");
+              setExportStatus("Vault reset to the 12 starter snippets.");
+              setMdStatus(null);
+              setJsonStatus(null);
             }}
             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--danger)]"
           >
@@ -144,6 +147,12 @@ export function TransferWorkbench() {
             Reset Starter Vault
           </button>
         </div>
+        {exportStatus && (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-[var(--ok)]">
+            <Check className="h-3.5 w-3.5" />
+            {exportStatus}
+          </p>
+        )}
       </section>
 
       {/* Import Obsidian Markdown */}
