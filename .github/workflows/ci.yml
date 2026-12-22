@@ -39,7 +39,10 @@ jobs:
       - name: CLI smoke check
         run: |
           pnpm snipstack --help
+          pnpm snipstack validate
+          pnpm snipstack search posgres
           pnpm snipstack render kill-port --var port=3000
+          pnpm snipstack completion bash > /dev/null
 
       - name: Build
         run: pnpm build
