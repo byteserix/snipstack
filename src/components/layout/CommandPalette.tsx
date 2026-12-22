@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CornerDownLeft, Search } from "lucide-react";
 import { OPEN_PALETTE_EVENT } from "@/components/layout/Topbar";
 import { useVaultStore } from "@/components/providers/VaultStoreProvider";
-import { searchSnippets } from "@/lib/snipstack/search";
+import { searchSnippetsWithMeta } from "@/lib/snipstack/search";
 
 export function CommandPalette() {
   const router = useRouter();
@@ -42,7 +42,10 @@ export function CommandPalette() {
   }, [open]);
 
   const results = useMemo(
-    () => searchSnippets(vault.snippets, query, "pinned").slice(0, 10),
+    () =>
+      searchSnippetsWithMeta(vault.snippets, query, "pinned", {
+        fuzzy: true,
+      }).slice(0, 10),
     [vault.snippets, query]
   );
 
@@ -74,7 +77,7 @@ export function CommandPalette() {
             setActiveIdx((i) => Math.max(0, i - 1));
           } else if (e.key === "Enter" && results[activeIdx]) {
             e.preventDefault();
-            selectItem(results[activeIdx].id);
+            selectItem(results[activeIdx].snippet.id);
           }
         }}
       >
@@ -88,7 +91,7 @@ export function CommandPalette() {
               setQuery(e.target.value);
               setActiveIdx(0);
             }}
-            placeholder="Jump to snippet (try kind:cli, tag:git, or port)..."
+            placeholder='Fuzzy search, "phrase", kind:cli, -tag:draft, has:vars...'
             className="w-full bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
           />
           <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
@@ -102,32 +105,46 @@ export function CommandPalette() {
               No snippets match &ldquo;{query}&rdquo;.
             </li>
           ) : (
-            results.map((item, idx) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  onMouseEnter={() => setActiveIdx(idx)}
-                  onClick={() => selectItem(item.id)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs ${
-                    idx === activeIdx
-                      ? "bg-[var(--accent-soft)] text-[var(--ink)]"
-                      : "text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[var(--ink)]">
-                      {item.title}
+            results.map((res, idx) => {
+              const item = res.snippet;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => selectItem(item.id)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs ${
+                      idx === activeIdx
+                        ? "bg-[var(--accent-soft)] text-[var(--ink)]"
+                        : "text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-medium text-[var(--ink)]">
+                          {item.title}
+                        </span>
+                        <span className="font-mono text-[9px] text-[var(--ink-muted)]">
+                          v{item.version ?? 1}
+                        </span>
+                        {(res.matchType === "fuzzy" || res.matchType === "phrase") && (
+                          <span className="rounded bg-[var(--warn-soft)] px-1 font-mono text-[9px] font-semibold text-[var(--warn)] uppercase">
+                            {res.matchType}
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-[var(--ink-muted)]">
+                        {item.kind} · {item.language} · {item.folder}
+                        {res.excerpt ? ` · ${res.excerpt}` : ""}
+                      </div>
                     </div>
-                    <div className="font-mono text-[10px] text-[var(--ink-muted)]">
-                      {item.kind} · {item.language} · {item.folder}
-                    </div>
-                  </div>
-                  {idx === activeIdx && (
-                    <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  )}
-                </button>
-              </li>
-            ))
+                    {idx === activeIdx && (
+                      <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    )}
+                  </button>
+                </li>
+              );
+            })
           )}
         </ul>
       </div>
