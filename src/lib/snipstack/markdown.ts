@@ -3,7 +3,16 @@ import { createId, slugify, type Snippet, type SnippetKind, type VaultDocument }
 
 const VALID_KINDS = new Set<SnippetKind>(["code", "cli", "prompt", "sql"]);
 
-export function exportSnippetToObsidianMd(snippet: Snippet): string {
+export interface ObsidianExportOptions {
+  relatedSnippets?: Snippet[];
+  includeFrontmatterV2?: boolean;
+  rootFolder?: string;
+}
+
+export function exportSnippetToObsidianMd(
+  snippet: Snippet,
+  options?: ObsidianExportOptions
+): string {
   const vars = extractVariables(snippet.body);
   const tagLines =
     snippet.tags.length > 0
@@ -19,12 +28,15 @@ export function exportSnippetToObsidianMd(snippet: Snippet): string {
     `folder: ${snippet.folder}`,
     `pinned: ${snippet.pinned ? "true" : "false"}`,
     `updated: ${snippet.updatedAt.slice(0, 10)}`,
-    tagLines,
-    "---",
-    "",
-    `# ${snippet.title}`,
-    "",
   ];
+
+  if (options?.includeFrontmatterV2 || (snippet.version && snippet.version > 1)) {
+    lines.push(`version: ${snippet.version ?? 1}`);
+    lines.push(`aliases: ["${snippet.slug}"]`);
+    lines.push("cssclasses: [snipstack-card]");
+  }
+
+  lines.push(tagLines, "---", "", `# ${snippet.title}`, "");
 
   if (snippet.description.trim()) {
     lines.push(snippet.description.trim(), "");
@@ -45,6 +57,64 @@ export function exportSnippetToObsidianMd(snippet: Snippet): string {
   lines.push(`\`\`\`${snippet.language}`);
   lines.push(snippet.body);
   lines.push("```", "");
+
+  if (snippet.notes?.trim()) {
+    lines.push("## Notes", "", snippet.notes.trim(), "");
+  }
+
+  if (options?.relatedSnippets && options.relatedSnippets.length > 0) {
+    const root = (options.rootFolder ?? "SnipStack").replace(/\/+$/, "");
+    lines.push("## Related", "");
+    for (const rel of options.relatedSnippets) {
+      lines.push(`- [[${root}/${rel.folder || "general"}/${rel.slug}|${rel.title}]]`);
+    }
+    lines.push("");
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * Generates an Obsidian Map of Content (MOC) index grouped by folder with [[wikilinks]].
+ */
+export function exportObsidianMoc(vault: VaultDocument, rootFolder = "SnipStack"): string {
+  const root = rootFolder.replace(/^\/+|\/+$/g, "") || "SnipStack";
+  const byFolder = new Map<string, Snippet[]>();
+  for (const s of vault.snippets) {
+    const f = s.folder || "general";
+    const list = byFolder.get(f) ?? [];
+    list.push(s);
+    byFolder.set(f, list);
+  }
+
+  const lines: string[] = [
+    "---",
+    `title: "${vault.name} — Index"`,
+    `updated: ${vault.updatedAt.slice(0, 10)}`,
+    "tags:",
+    "  - snipstack",
+    "  - moc",
+    "---",
+    "",
+    `# ${vault.name} · Map of Content`,
+    "",
+    `> ${vault.snippets.length} snippets · Exported from SnipStack (\`${vault.schemaVersion}\`)`,
+    "",
+  ];
+
+  const sortedFolders = Array.from(byFolder.keys()).sort();
+  for (const folder of sortedFolders) {
+    const items = byFolder.get(folder)!;
+    lines.push(`## ${folder} (${items.length})`, "");
+    for (const s of items) {
+      const pin = s.pinned ? "📌 " : "";
+      const tagStr = s.tags.length ? ` · ${s.tags.map((t) => `#${t}`).join(" ")}` : "";
+      lines.push(
+        `- ${pin}[[${root}/${folder}/${s.slug}|${s.title}]] (\`${s.kind}\` · \`${s.language}\`)${tagStr}`
+      );
+    }
+    lines.push("");
+  }
 
   return lines.join("\n");
 }
@@ -141,12 +211,10 @@ export function parseMarkdownSnippet(markdown: string): Snippet | null {
 
   const { meta, body } = parseSimpleFrontmatter(markdown.trim());
 
-  // Extract first fenced code block if present
   const fenceMatch = body.match(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/);
   const snippetBody = fenceMatch ? fenceMatch[2].replace(/\r?\n$/, "") : body.trim();
   const fencedLang = fenceMatch?.[1]?.trim();
 
-  // Extract heading as fallback title
   const headingMatch = body.match(/^#\s+(.+)$/m);
   const metaTitle = typeof meta.title === "string" ? meta.title : "";
   const title = metaTitle || headingMatch?.[1]?.trim() || "Imported Snippet";
@@ -165,18 +233,25 @@ export function parseMarkdownSnippet(markdown: string): Snippet | null {
   const language =
     (typeof meta.language === "string" && meta.language) ||
     fencedLang ||
-    (kind === "cli" ? "bash" : kind === "sql" ? "sql" : kind === "prompt" ? "markdown" : "typescript");
+    (kind === "cli"
+      ? "bash"
+      : kind === "sql"
+        ? "sql"
+        : kind === "prompt"
+          ? "markdown"
+          : "typescript");
 
-  const folder =
-    (typeof meta.folder === "string" && meta.folder) || "imported";
+  const folder = (typeof meta.folder === "string" && meta.folder) || "imported";
 
   const tags = Array.isArray(meta.tags)
     ? meta.tags.map((t) => t.toLowerCase()).filter(Boolean)
     : typeof meta.tags === "string"
-      ? meta.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean)
+      ? meta.tags
+          .split(",")
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean)
       : [];
 
-  // Pull first plain paragraph between H1 and code fence as description
   let description = "";
   const beforeFence = fenceMatch ? body.slice(0, fenceMatch.index) : "";
   const descLines = beforeFence
@@ -203,13 +278,71 @@ export function parseMarkdownSnippet(markdown: string): Snippet | null {
   };
 }
 
-export function buildObsidianUri(snippet: Snippet, vaultName?: string): string {
-  const md = exportSnippetToObsidianMd(snippet);
+/**
+ * Parses either a single Obsidian frontmatter note OR a multi-snippet exported Markdown bundle.
+ */
+export function parseMarkdownBundle(markdown: string): Snippet[] {
+  const trimmed = markdown.trim();
+  if (!trimmed) return [];
+
+  // Multi-snippet bundle exported by exportVaultToMarkdownBundle
+  if (trimmed.includes("> Exported from SnipStack") && /\n---\n\s*##\s+/.test(trimmed)) {
+    const parts = trimmed.split(/\n---\n+/).slice(1);
+    const out: Snippet[] = [];
+    for (const part of parts) {
+      const headingMatch = part.match(/^##\s+(.+)$/m);
+      const fenceMatch = part.match(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/);
+      if (!headingMatch || !fenceMatch) continue;
+      const title = headingMatch[1].trim();
+      const lang = fenceMatch[1]?.trim() || "text";
+      const metaLine = part.match(/^`([a-z]+)`\s*·\s*`([^`]+)`\s*·\s*`([^`]+)`(.*)$/m);
+      const rawKind = metaLine?.[1] ?? "";
+      const kind: SnippetKind = VALID_KINDS.has(rawKind as SnippetKind)
+        ? (rawKind as SnippetKind)
+        : lang === "sql"
+          ? "sql"
+          : lang === "bash" || lang === "sh"
+            ? "cli"
+            : lang === "markdown"
+              ? "prompt"
+              : "code";
+      const folder = metaLine?.[3] ?? "imported";
+      const tagMatches = (metaLine?.[4] ?? "").match(/#([a-zA-Z0-9_-]+)/g) ?? [];
+      const tags = tagMatches.map((t) => t.slice(1).toLowerCase());
+      out.push({
+        id: createId("sn"),
+        slug: slugify(title),
+        title,
+        kind,
+        language: metaLine?.[2] ?? lang,
+        folder,
+        tags,
+        description: "",
+        body: fenceMatch[2].replace(/\r?\n$/, ""),
+        pinned: false,
+        usageCount: 0,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return out;
+  }
+
+  const single = parseMarkdownSnippet(trimmed);
+  return single ? [single] : [];
+}
+
+export function buildObsidianUri(
+  snippet: Snippet,
+  vaultName?: string,
+  rootFolder = "SnipStack"
+): string {
+  const md = exportSnippetToObsidianMd(snippet, { rootFolder });
   const params = new URLSearchParams();
   if (vaultName?.trim()) {
     params.set("vault", vaultName.trim());
   }
-  params.set("name", `SnipStack/${snippet.slug}`);
+  const cleanRoot = rootFolder.replace(/^\/+|\/+$/g, "") || "SnipStack";
+  params.set("name", `${cleanRoot}/${snippet.slug}`);
   params.set("content", md);
   return `obsidian://new?${params.toString()}`;
 }

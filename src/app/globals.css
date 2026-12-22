@@ -22,6 +22,14 @@
   --sql: #0F766E;
   --sql-soft: #E5F5F3;
   --byteserix-mark: #E04F16;
+  --hl-keyword: #1D4ED8;
+  --hl-string: #15803D;
+  --hl-comment: #6B7280;
+  --hl-number: #B45309;
+  --hl-fn: #7C3AED;
+  --hl-operator: #0F766E;
+  --hl-var: #C2410C;
+  --hl-heading: #1E40AF;
 }
 
 .dark {
@@ -44,6 +52,14 @@
   --sql: #2DD4BF;
   --sql-soft: rgba(45, 212, 191, 0.14);
   --byteserix-mark: #F25F29;
+  --hl-keyword: #7AA2F7;
+  --hl-string: #73DACA;
+  --hl-comment: #697486;
+  --hl-number: #FF9E64;
+  --hl-fn: #C099FF;
+  --hl-operator: #2DD4BF;
+  --hl-var: #F59E0B;
+  --hl-heading: #93C5FD;
 }
 
 @theme inline {
